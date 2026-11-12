@@ -633,11 +633,9 @@ export interface VentaProducto {
  * respaldo de despliegue: si `empresa` viene vacía en Monday, la UI NUNCA
  * debe caer al nombre de un vendedor -- usa el nombre del deal en su lugar.
  *
- * El monto que captura Monday (`monto_atribuido_con_iva` en la vista, pese
- * al nombre de la columna) es SIN IVA -- confirmado contra el tablero real
- * (Mar: $241,460 capturado en Monday vs. $280,094 con IVA). Aquí se
- * exponen ambos valores por separado en vez de mostrar uno solo con una
- * etiqueta que no le corresponde.
+ * `monto_atribuido_con_iva` en la vista ya trae IVA (desde la migración 035;
+ * Monday captura sin IVA, la vista multiplica ×1.16). Aquí se exponen ambos
+ * valores por separado: el sin IVA se obtiene dividiendo entre 1.16.
  *
  * Blindaje de aislamiento: además del filtro por periodo_id, se cruza
  * contra hubspot_deals.fecha_cierre real y se descarta cualquier fila cuya
@@ -707,8 +705,9 @@ export async function ventasConProducto(periodoId: string, vendedorId?: string):
     correo_cliente: r.correo_cliente,
     productos: r.productos,
     canal: r.como_llego,
-    monto_sin_iva: r.monto_atribuido_con_iva,
-    monto_con_iva: r.monto_atribuido_con_iva == null ? null : Math.round(r.monto_atribuido_con_iva * 1.16 * 100) / 100,
+    // La columna de la vista YA trae IVA (desde 035); antes se le volvía a aplicar ×1.16 aquí.
+    monto_sin_iva: r.monto_atribuido_con_iva == null ? null : Math.round((r.monto_atribuido_con_iva / 1.16) * 100) / 100,
+    monto_con_iva: r.monto_atribuido_con_iva,
   }));
 }
 
