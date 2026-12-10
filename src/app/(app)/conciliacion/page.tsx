@@ -411,6 +411,7 @@ function Metodologia() {
   const reglas = [
     "Criterio fiscal: HubSpot, Monday y Odoo registran montos sin IVA. Para medir cumplimiento se multiplica por 1.16; la meta anual y las mensuales son con IVA.",
     "Venta base: negocios Ganados del pipeline comercial, con el campo amount de HubSpot (nunca amount in home currency), en el mes de su fecha de cierre en CDMX.",
+    "Pedidos de Odoo: cuando los pedidos confirmados de un negocio, sumados y sin viáticos, superan el monto de HubSpot (se subieron más ventas en Odoo y HubSpot y Monday no se actualizaron), se toma el monto de Odoo. Si Odoo es menor no se cambia: queda como alerta hasta que se valide.",
     "Viáticos: cuentan para la meta. Fuente principal, las líneas de viáticos de pedidos confirmados en Odoo; Monday solo complementa. Se excluyen los de pedidos cancelados o bonificados. Si ya estaban dentro del monto de HubSpot se separan sin cambiar el total; si HubSpot está en $0 o hay ajuste validado, se suman; si no se puede determinar, se separan y quedan como alerta.",
     "Cancelaciones: un Ganado con pedido cancelado o en $0 en Odoo no se excluye automáticamente; queda como alerta hasta que Pris lo valida en la bitácora.",
     "Ajustes validados: sustituyen el monto de la fuente para el cumplimiento y se documentan como ajuste comercial, nunca como facturado o cobrado.",

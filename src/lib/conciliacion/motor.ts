@@ -13,6 +13,11 @@
  *     meta CON IVA multiplicando por 1.16.
  *  2. Venta base: negocios Ganados del pipeline comercial, campo `amount`
  *     de HubSpot, por fecha de cierre en CDMX (fecha comercial).
+ *     Excepción (regla de Pris, 2026-12-10): si los pedidos confirmados de
+ *     Odoo del negocio, sumados y sin viáticos, superan el monto de HubSpot
+ *     (cuando se suben más ventas en Odoo y HubSpot/Monday no se
+ *     actualizan), se toma el monto de Odoo. Si Odoo es menor no se cambia:
+ *     queda como alerta hasta que Pris la valide.
  *  3. Viáticos: cuentan para la meta. Odoo es la fuente principal (líneas
  *     de viáticos de pedidos confirmados ligados por hubspot_deal_id);
  *     Monday solo complementa si Odoo no trae viáticos para ese negocio.
@@ -123,6 +128,8 @@ export interface NegocioConciliado {
   viaticosAdicionales: number;
   /** Ajuste por cancelación, duplicidad o monto validado (negativo = resta) */
   ajusteMonto: number;
+  /** Regla de Pris (2026-12-10): los pedidos confirmados de Odoo, sumados, superan el monto de HubSpot y se toma el de Odoo */
+  odooMayor?: boolean;
   /** Venta + viáticos, sin IVA: lo que cuenta para la meta */
   montoConciliado: number;
   motivo: string | null;
@@ -359,6 +366,18 @@ export function conciliar(e: EntradaConciliacion): ResultadoConciliacion {
       notas.push(montoValidado.motivo);
     }
 
+    // Regla de Pris: Odoo manda cuando su monto comercial (pedidos confirmados
+    // sumados, sin viáticos) es mayor que el de HubSpot. Un monto validado o
+    // una exclusión de la bitácora siempre prevalecen.
+    const odooNeto = odooConf - odooViat;
+    const odooMayor = !exclusion && !montoValidado && conf.length > 0
+      && odooNeto > montoHub + Math.max(50, 0.005 * montoHub);
+    if (odooMayor) {
+      ajusteMonto = odooNeto - montoHub;
+      venta = odooNeto;
+      notas.push(`Odoo confirmado ${r2(odooNeto)} (sin viáticos${conf.length > 1 ? `, ${conf.length} pedidos sumados` : ""}) es mayor que HubSpot ${r2(montoHub)}: se toma el monto de Odoo.`);
+    }
+
     // ----- Viáticos (regla 3) -----
     vr.odooTotal += odooViat;
     vr.mondayTotal += mon?.viaticos ?? 0;
@@ -395,6 +414,10 @@ export function conciliar(e: EntradaConciliacion): ResultadoConciliacion {
       if (viatValidados) {
         inclusion = "adicionales";
         adicionales = viatValidados.monto_sin_iva ?? viaticos;
+      } else if (odooMayor && fuente === "Odoo") {
+        // la venta ya es el neto de Odoo (sin viáticos): los viáticos se suman aparte
+        inclusion = "adicionales";
+        adicionales = viaticos;
       } else if (montoHub === 0 && !montoValidado) {
         inclusion = "adicionales";
         adicionales = viaticos;
@@ -462,7 +485,7 @@ export function conciliar(e: EntradaConciliacion): ResultadoConciliacion {
         estado = "por_validar";
       }
     }
-    if (estado === "conciliado" && montoHub === 0 && odooConf - odooViat > 0) {
+    if (estado === "conciliado" && montoHub === 0 && odooConf - odooViat > 0 && !odooMayor) {
       alertas.push({
         tipo: "venta_hubspot_en_cero", hubspotId: d.hubspot_id, nombre, mes, fecha: d.fecha_cierre,
         montoSinIva: odooConf - odooViat,
@@ -487,6 +510,7 @@ export function conciliar(e: EntradaConciliacion): ResultadoConciliacion {
       inclusionViaticos: inclusion,
       viaticosAdicionales: inclusion === "adicionales" ? adicionales : 0,
       ajusteMonto,
+      odooMayor,
       montoConciliado,
       motivo: notas.length ? notas.join(" ") : null,
       estado,
@@ -567,6 +591,15 @@ export function conciliar(e: EntradaConciliacion): ResultadoConciliacion {
   }
   for (const n of negs((x) => x.estado === "excluido")) {
     puente.push({ paso: n.nombre, detalle: n.motivo ?? "Exclusión validada", sinIva: n.ajusteMonto, conIva: n.ajusteMonto * IVA, puntos: pct(n.ajusteMonto) });
+  }
+  const mayoresOdoo = negs((x) => x.odooMayor === true);
+  if (mayoresOdoo.length) {
+    const s = mayoresOdoo.reduce((a, n) => a + n.ajusteMonto, 0);
+    puente.push({
+      paso: `Pedidos de Odoo con monto mayor al de HubSpot (${mayoresOdoo.length} negocios)`,
+      detalle: "Regla de Pris: se toma el monto de Odoo (pedidos confirmados sumados, sin viáticos) cuando HubSpot y Monday no se actualizaron",
+      sinIva: s, conIva: s * IVA, puntos: pct(s),
+    });
   }
   const adic = negs((x) => x.viaticosAdicionales > 0);
   if (adic.length) {
