@@ -1,5 +1,6 @@
 import { comparativoVentasAnual } from "@/lib/queries";
 import { Card, KpiCard } from "@/components/ui";
+import Link from "next/link";
 import { dinero } from "@/lib/format";
 
 const MESES_CORTOS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -10,6 +11,11 @@ const MESES_CORTOS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "S
  * no coincidía); 2026 sale de HubSpot. Snapshot manual en
  * ventas_historico_mensual, no hay sincronización automática todavía.
  */
+function fechaCorta(iso: string): string {
+  const [a, m, d] = iso.split("-");
+  return d ? `${Number(d)}/${m}/${a}` : iso;
+}
+
 export async function ComparativoVentasAnual() {
   const { filas, meta, porVendedor } = await comparativoVentasAnual();
 
@@ -28,14 +34,26 @@ export async function ComparativoVentasAnual() {
             valor={`${meta.avancePct.toFixed(1)}%`}
             estado={meta.avancePct >= 100 ? "cumple" : meta.avancePct >= 80 ? "arriba" : "debajo"}
             lectura={
-              meta.metaAFechaIva != null
+              meta.fuente === "conciliacion" && meta.metaAFechaIva != null
+                ? `Meta acumulada al ${fechaCorta(meta.corteEtiqueta)}: ${dinero(meta.metaAFechaIva)} · contra la meta anual: ${meta.cumplimientoAnualPct?.toFixed(1)}%`
+                : meta.metaAFechaIva != null
                 ? `Meta acumulada Ene-${MESES_CORTOS[Number(meta.corteEtiqueta.split("-")[1]) - 1]} (no la anual): ${dinero(meta.metaAFechaIva)}`
                 : "vs. meta anual (falta capturar meta mensual de algún mes)"
             }
           />
           <KpiCard etiqueta="Faltante para meta anual" valor={dinero(Math.max(0, meta.faltanteIva))} />
-          <KpiCard etiqueta={`Venta acumulada (con IVA, corte ${meta.corteEtiqueta})`} valor={dinero(meta.acumuladoIva)} />
+          <KpiCard
+            etiqueta={`Venta acumulada (con IVA, corte ${meta.fuente === "conciliacion" ? fechaCorta(meta.corteEtiqueta) : meta.corteEtiqueta})`}
+            valor={dinero(meta.acumuladoIva)}
+          />
         </div>
+      )}
+      {meta?.fuente === "conciliacion" && (
+        <p className="text-[12px] text-ink-soft">
+          Cifras conciliadas HubSpot × Monday × Odoo (venta + viáticos, sin IVA, ×1.16), con los ajustes validados de la bitácora.
+          Detalle, trazabilidad y casos pendientes en{" "}
+          <Link href="/conciliacion" className="font-medium text-serie-1 underline">Conciliación comercial</Link>.
+        </p>
       )}
       {/* La nota original de metas_anuales quedó fija al corte de julio (con
           números viejos) -- se omite aquí para no confundir; el avance ya
@@ -91,7 +109,10 @@ export async function ComparativoVentasAnual() {
           </table>
         </div>
         <p className="border-t border-line bg-surface-sunk px-4 py-3 text-[11px] leading-relaxed text-ink-muted">
-          2025 y 2026 son cifras fijas que dio Pris (no vienen de una sincronización automática) -- los meses futuros muestran "—". "Con IVA" = sin
+          {meta?.fuente === "conciliacion"
+            ? `2026 sale de la conciliación comercial al ${fechaCorta(meta.corteEtiqueta)} (venta + viáticos por fecha comercial de HubSpot; 2025 es la cifra fija que dio Pris). `
+            : "2025 y 2026 son cifras fijas que dio Pris (no vienen de una sincronización automática). "}
+          Los meses futuros muestran "—". "Con IVA" = sin
           IVA × 1.16. El total de "Meta 2026" en la fila Total es la meta anual completa (los 12 meses); por eso el % de Cumplimiento de esa fila
           compara la venta de los meses transcurridos contra la meta del año completo, y es distinto al % de la tarjeta "Llevamos" de arriba (que
           compara contra la meta acumulada solo de los meses transcurridos).
@@ -102,6 +123,11 @@ export async function ComparativoVentasAnual() {
         <Card className="overflow-hidden">
           <div className="border-b border-line px-4 py-2.5 text-[12px] font-semibold text-ink">
             Desglose de venta por vendedor — acumulado {meta?.anio ?? ""}
+            {meta?.fuente === "conciliacion" && (
+              <span className="ml-2 font-normal text-ink-muted">
+                Atribución por vendedor según Monday: su suma no es el total conciliado del área.
+              </span>
+            )}
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] border-collapse text-[12px]">

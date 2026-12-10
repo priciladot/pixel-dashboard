@@ -3,6 +3,7 @@ import { requiereRol } from "@/lib/auth";
 import { periodos, periodoActivoDe, ultimasIngestas } from "@/lib/queries";
 import { Card, Seccion } from "@/components/ui";
 import { PanelIngesta } from "./PanelIngesta";
+import { CargaConciliacion } from "./CargaConciliacion";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,13 @@ export default async function Ingesta() {
       <Suspense fallback={null}>
         <PanelIngesta periodos={lista} periodoInicialId={periodoInicialId} />
       </Suspense>
+
+      <Seccion
+        titulo="Conciliación comercial (HubSpot × Monday × Odoo)"
+        descripcion="Odoo no tiene conexión automática: su foto se carga con el paquete exportado desde Odoo."
+      >
+        <CargaConciliacion />
+      </Seccion>
 
       <Seccion titulo="Historial de ingestas" descripcion="Las últimas 15 corridas.">
         {historial.length === 0 ? (

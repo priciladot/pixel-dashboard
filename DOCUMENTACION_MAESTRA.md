@@ -251,6 +251,32 @@ La meta mensual del **área** vive en `ventas_historico_mensual.meta_con_iva` (P
 ### 8.12 La venta del vendedor = (monto + viáticos) × 1.16; el % de comisión no se multiplica (migración 048)
 Regla de Pris: las ventas incluyen los **viáticos** y todo se muestra **con IVA**. En `monday_cierres`, `monto_atribuido` ya es la parte de **esa fila/vendedor** (en un 50/50 cada fila trae su mitad —verificado contra HubSpot—; sin % o con cualquier otro valor, la fila cuenta completa: si no se divide en 50%, es 100% para el vendedor). El `porcentaje_comision` es informativo y **no se aplica como multiplicador**. La migración 048 redefine `v_deals_operativo.monto_atribuido_con_iva = (monto_atribuido + viáticos) × 1.16`, y como todos los módulos de dinero leen esa columna, se propaga a todo el dashboard. Hasta antes de 048 los viáticos no se sumaban (octubre: $32,500 sin IVA en 3 cierres; agosto $278,900). También se corrigió `ventasConProducto`, que volvía a aplicar ×1.16 sobre una columna que ya traía IVA (inflaba 16% la tabla de ventas por producto y el top de productos). Supuesto por confirmar: los viáticos se capturan sin IVA.
 
+### 8.13 Conciliación comercial HubSpot × Monday × Odoo (migración 049)
+Validada por Pris el 2026-12-09 como **metodología permanente** del consolidado anual. Sustituye, para el año del corte cargado, la venta mensual del Comparativo de Ventas Totales (que mezclaba una foto manual de enero a agosto con el recálculo por vendedor de septiembre en adelante, basado en Monday).
+
+**Por qué el dashboard no coincidía con la auditoría** (diagnóstico del 2026-12-09):
+1. Enero a agosto venían de `ventas_historico_mensual`, capturado a mano; enero ($4,261,136) no tenía soporte en ninguna fuente.
+2. De septiembre en adelante, `resultadoRealPorVendedor` suma Monday (regla «Monday gana»): importa los duplicados de Monday (agosto) y los montos de Monday que difieren de HubSpot.
+3. Viáticos: solo se tomaban los de Monday ($1.87 M); Odoo registra $1.48 M más que Monday nunca capturó.
+4. No había forma de excluir cancelaciones confirmadas ni de aplicar montos validados sin tocar HubSpot.
+
+**Cómo funciona ahora** (`src/lib/conciliacion/motor.ts`, función pura; `datos.ts` la alimenta desde Supabase):
+- Venta base: negocios Ganados del pipeline 18013273 (`CONCILIACION_PIPELINE_ID`), campo `amount` (`hubspot_deals.monto_sin_iva`), en el mes de su fecha de cierre en CDMX, hasta la fecha de corte.
+- Cruce individual por el ID del negocio de HubSpot que Odoo guarda en cada pedido (`sale.order.hubspot_deal_id`) y por `monday_cierres.hubspot_id`.
+- Viáticos: Odoo primero (líneas «viático» de pedidos confirmados); Monday solo si Odoo no trae; nunca ambos. Excluidos los de pedidos cancelados o bonificados (pedido confirmado con neto ≤ 0). Inclusión: si HubSpot está dentro de ±5% del pedido confirmado y más cerca del total que del total sin viáticos, ya estaban incluidos (se separan sin cambiar el total); si HubSpot está en $0 o hay ajuste validado, se suman; si no se puede determinar, se separan y quedan como alerta.
+- Ajustes: tabla `conciliacion_ajustes`. Solo `estado = validado` cambia el resultado (`monto_validado`, `exclusion`, `viaticos_adicionales`). Nunca se presentan como facturado o cobrado.
+- Alertas (no cambian el resultado): Ganado con pedidos solo cancelados; Ganado con pedido confirmado en $0; viáticos por validar; Ganado en $0 con pedido confirmado; diferencia mensual HubSpot vs Monday > 3% o > $250,000 en meses no conciliados negocio por negocio (`conciliacion_parametros.meses_conciliados`).
+- Cumplimiento: (venta + viáticos) × 1.16 contra la meta anual de `conciliacion_parametros` y las metas mensuales de `ventas_historico_mensual.meta_con_iva`. Meta acumulada = meses completos + la parte proporcional del mes del corte.
+- Redondeo: los meses se redondean a pesos conservando el total (resto mayor), así suman exactamente el año.
+
+**Actualización (no hay conexión automática con Odoo):**
+1. HubSpot y Monday se actualizan solos con el cron de siempre.
+2. Odoo: en odoo.pixelplay.mx, consola del navegador, pegar `scripts/exportar-paquete-odoo.js` → descarga `paquete_conciliacion_odoo_AAAA-MM-DD.json` → subirlo en Ingesta de datos → Conciliación comercial. Sustituye la foto de pedidos.
+3. Ajustes y parámetros del corte: subir un paquete JSON con `ajustes` y `parametros` (mismo botón). Los datos comerciales **nunca** se guardan en el repositorio (es público).
+4. Verificación local: `npx tsx scripts/verificar-conciliacion.ts <archivo>` imprime año, meses, trimestres, puente y alertas.
+
+Pantalla: `/conciliacion` (admin y supervisor). El Comparativo de Ventas Totales de `/maestro` usa la misma base cuando hay corte cargado; el desglose por vendedor sigue siendo atribución de Monday y su suma no es el total conciliado.
+
 ## 9. Protocolo Obligatorio de Carga y Cambios Futuros
 
 Regla fija para **todo** cambio de código o de datos en este proyecto, sin excepción:

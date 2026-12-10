@@ -2,6 +2,7 @@ import { createClient } from "./supabase/server";
 import { etapaInfo, nombreEtapa, ETAPAS_PIPELINE } from "./pipeline-etapas";
 import { dinero, pct } from "./format";
 import { hoyCDMX, fechaHoyCDMX, inicioDiaCDMX } from "./fecha";
+import { cargarConciliacion } from "./conciliacion/datos";
 import type {
   Accion, Benchmark, ContextoMercado, Evaluacion, FilaBrecha,
   KpiVendedor, Perfil, Periodo, ResumenArea, Semaforo, Ventana,
@@ -1293,6 +1294,10 @@ export interface MetaAnual {
   faltanteIva: number;
   corteEtiqueta: string;
   notas: string | null;
+  /** "conciliacion" = cifras del motor de conciliación HubSpot × Monday × Odoo (§8.13); "sincronizacion" = cálculo anterior */
+  fuente: "conciliacion" | "sincronizacion";
+  /** Cumplimiento contra la meta ANUAL completa (solo con conciliación) */
+  cumplimientoAnualPct: number | null;
 }
 
 export interface FilaVentaVendedorAnual {
@@ -1347,8 +1352,16 @@ export async function comparativoVentasAnual(): Promise<ComparativoVentas> {
   const PRIMER_MES_COBERTURA_COMPLETA = { anio: 2026, mes: 9 };
   const { anio: anioActual, mes: mesActual } = fechaHoyCDMX();
 
+  // Conciliación comercial (§8.13): cuando hay un corte cargado, la venta
+  // mensual del año del corte sale del motor de conciliación HubSpot ×
+  // Monday × Odoo -- la misma base que /conciliacion y que el documento de
+  // auditoría -- en lugar de la foto manual + el recálculo por vendedor.
+  const conciliacion = await cargarConciliacion().catch(() => null);
+  const anioConciliado = conciliacion?.resultado.anio ?? null;
+
   const mesesPorRecalcular: Array<{ anio: number; mes: number }> = [];
   for (let anio = PRIMER_MES_COBERTURA_COMPLETA.anio; anio <= anioActual; anio++) {
+    if (anio === anioConciliado) continue;
     const mesInicio = anio === PRIMER_MES_COBERTURA_COMPLETA.anio ? PRIMER_MES_COBERTURA_COMPLETA.mes : 1;
     const mesFin = anio === anioActual ? mesActual : 12;
     for (let mes = mesInicio; mes <= mesFin; mes++) mesesPorRecalcular.push({ anio, mes });
@@ -1369,6 +1382,18 @@ export async function comparativoVentasAnual(): Promise<ComparativoVentas> {
     const idx = historico.findIndex((h) => h.anio === anio && h.mes === mes);
     if (idx >= 0) historico[idx] = { ...historico[idx], venta_sin_iva: ventaSinIvaLive };
     else historico.push({ anio, mes, venta_sin_iva: ventaSinIvaLive, meta_con_iva: null });
+  }
+
+  if (conciliacion) {
+    const r = conciliacion.resultado;
+    const mesCorte = Number(r.corte.slice(5, 7));
+    for (const fm of r.meses) {
+      if (fm.mes > mesCorte) continue;
+      const idx = historico.findIndex((h) => h.anio === r.anio && h.mes === fm.mes);
+      const fila = { anio: r.anio, mes: fm.mes, venta_sin_iva: fm.totalSinIva, meta_con_iva: fm.metaConIva };
+      if (idx >= 0) historico[idx] = fila;
+      else historico.push(fila);
+    }
   }
 
   const porAnioMes = new Map(historico.map((h) => [`${h.anio}-${h.mes}`, h.venta_sin_iva]));
@@ -1424,7 +1449,19 @@ export async function comparativoVentasAnual(): Promise<ComparativoVentas> {
     : null;
   const metaParaAvance = metaAFechaIva ?? m?.objetivo_iva ?? 0;
 
-  const meta: MetaAnual | null = m ? {
+  const rc = conciliacion && m && conciliacion.resultado.anio === m.anio ? conciliacion.resultado : null;
+  const meta: MetaAnual | null = rc ? {
+    anio: rc.anio,
+    objetivoIva: rc.anual.metaAnualConIva,
+    metaAFechaIva: rc.anual.metaAcumuladaConIva,
+    acumuladoIva: rc.anual.totalConIva,
+    avancePct: rc.anual.cumplimientoAcumuladoPct,
+    faltanteIva: rc.anual.faltanteConIva,
+    corteEtiqueta: rc.corte,
+    notas: m!.notas,
+    fuente: "conciliacion",
+    cumplimientoAnualPct: rc.anual.cumplimientoPct,
+  } : m ? {
     anio: m.anio,
     objetivoIva: m.objetivo_iva,
     metaAFechaIva,
@@ -1433,6 +1470,8 @@ export async function comparativoVentasAnual(): Promise<ComparativoVentas> {
     faltanteIva: m.objetivo_iva - acumuladoIva,
     corteEtiqueta: ultimoMesConDato > 0 ? `${m.anio}-${String(ultimoMesConDato).padStart(2, "0")}` : m.corte_periodo_id,
     notas: m.notas,
+    fuente: "sincronizacion",
+    cumplimientoAnualPct: null,
   } : null;
 
   const nombresPorId = new Map((perfilesRes.data as Array<{ id: string; nombre_corto: string }> ?? []).map((p) => [p.id, p.nombre_corto]));
