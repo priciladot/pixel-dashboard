@@ -37,7 +37,7 @@ export default async function Conciliacion() {
     );
   }
 
-  const { resultado: r, fotoOdoo, pedidosOdoo, ajustes } = datos;
+  const { resultado: r, fotoOdoo, pedidosOdoo, ajustes, fotoHubspot } = datos;
   const a = r.anual;
   const base = r.forecast.find((f) => f.escenario === "Base");
   const rango = r.forecast.length ? [Math.min(...r.forecast.map((f) => f.anualPct)), Math.max(...r.forecast.map((f) => f.anualPct))] : null;
@@ -55,7 +55,7 @@ export default async function Conciliacion() {
 
   return (
     <>
-      <Encabezado corte={r.corte} fotoOdoo={fotoOdoo} pedidosOdoo={pedidosOdoo} />
+      <Encabezado corte={r.corte} fotoOdoo={fotoOdoo} pedidosOdoo={pedidosOdoo} fotoHubspot={fotoHubspot} />
 
       {r.avisos.length > 0 && (
         <Card className="mb-6 border-[#fab219] px-4 py-3 text-[13px] text-ink">
@@ -387,7 +387,7 @@ export default async function Conciliacion() {
   );
 }
 
-function Encabezado({ corte, fotoOdoo, pedidosOdoo }: { corte?: string; fotoOdoo?: string | null; pedidosOdoo?: number }) {
+function Encabezado({ corte, fotoOdoo, pedidosOdoo, fotoHubspot }: { corte?: string; fotoOdoo?: string | null; pedidosOdoo?: number; fotoHubspot?: string | null }) {
   return (
     <div className="mb-6">
       <h1 className="text-[20px] font-semibold tracking-tight text-ink">Conciliación comercial</h1>
@@ -399,7 +399,7 @@ function Encabezado({ corte, fotoOdoo, pedidosOdoo }: { corte?: string; fotoOdoo
       </p>
       {corte && (
         <p className="mt-1.5 text-[12px] text-ink-muted">
-          Corte {fecha(corte)} · HubSpot y Monday: última sincronización automática · Odoo: foto del {fecha(fotoOdoo ?? null)} ({pedidosOdoo} pedidos), se
+          Corte {fecha(corte)} · HubSpot: foto anual {fotoHubspot ? `del ${fecha(fotoHubspot.slice(0, 10))}` : "pendiente"} · Monday: última sincronización automática · Odoo: foto del {fecha(fotoOdoo ?? null)} ({pedidosOdoo} pedidos), se
           actualiza con el paquete de conciliación en <Link href="/ingesta" className="underline">Ingesta de datos</Link>.
         </p>
       )}

@@ -10,6 +10,21 @@ export function CargaConciliacion() {
   const [cargando, setCargando] = useState(false);
   const [resultado, setResultado] = useState<Record<string, unknown> | null>(null);
 
+  async function actualizarHubspot() {
+    setCargando(true);
+    setResultado(null);
+    try {
+      const res = await fetch("/api/ingesta/conciliacion/hubspot", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const json = await res.json();
+      setResultado(json);
+      if (json.ok) router.refresh();
+    } catch {
+      setResultado({ error: "No se pudo contactar el servidor." });
+    } finally {
+      setCargando(false);
+    }
+  }
+
   async function subir(e: React.ChangeEvent<HTMLInputElement>) {
     const archivo = e.target.files?.[0];
     if (!archivo) return;
@@ -41,6 +56,17 @@ export function CargaConciliacion() {
         <input type="file" accept=".json" className="hidden" onChange={subir} disabled={cargando} />
         {cargando ? "Cargando…" : "Subir paquete de conciliación"}
       </label>
+      <button
+        type="button"
+        onClick={actualizarHubspot}
+        disabled={cargando}
+        className="ml-2 mt-3 inline-flex items-center rounded border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-ink hover:border-line-strong disabled:opacity-50"
+      >
+        Actualizar HubSpot para la conciliación
+      </button>
+      <p className="mt-2 text-[12px] text-ink-muted">
+        HubSpot: trae todos los negocios del año con su etapa y monto actuales (también corre solo con el cron diario). Odoo: se carga con el paquete.
+      </p>
       {resultado && (
         <pre className="mt-3 max-h-64 overflow-auto rounded bg-surface-sunk p-3 text-[12px] text-ink-soft">
           {JSON.stringify(resultado, null, 2)}

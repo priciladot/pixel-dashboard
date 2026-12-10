@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sincronizarTodo } from "@/lib/ingesta/sincronizar-todo";
 import { hoyCDMX } from "@/lib/fecha";
+import { sincronizarHubspotConciliacion } from "@/lib/conciliacion/hubspot";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -80,9 +81,22 @@ export async function GET(req: Request) {
     simulacion,
   });
 
+  // Foto anual de HubSpot para la conciliación comercial (§8.13, migración
+  // 050). Si falla (p. ej. migración sin aplicar), el corte normal no se ve
+  // afectado.
+  let conciliacion: unknown = null;
+  if (!simulacion) {
+    try {
+      conciliacion = await sincronizarHubspotConciliacion(db, Number(hoy.slice(0, 4)));
+    } catch (e) {
+      conciliacion = { error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
   return NextResponse.json({
     ok: true,
     simulacion,
+    conciliacion,
     ejecutado: hoy,
     periodo: objetivo.id,
     etiqueta: objetivo.etiqueta,

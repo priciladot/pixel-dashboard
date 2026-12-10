@@ -270,7 +270,7 @@ Validada por Pris el 2026-12-09 como **metodología permanente** del consolidado
 - Redondeo: los meses se redondean a pesos conservando el total (resto mayor), así suman exactamente el año.
 
 **Actualización (no hay conexión automática con Odoo):**
-1. HubSpot y Monday se actualizan solos con el cron de siempre.
+1. HubSpot: la conciliación usa su propia foto anual (`conciliacion_hubspot`, migración 050), porque `hubspot_deals` solo cubre las ventanas de KPI sincronizadas (desde finales de julio de 2026) y no refleja cambios de etapa o monto posteriores. El cron diario la reemplaza después del corte normal; también hay botón en Ingesta. Monday se actualiza solo con el cron de siempre.
 2. Odoo: en odoo.pixelplay.mx, consola del navegador, pegar `scripts/exportar-paquete-odoo.js` → descarga `paquete_conciliacion_odoo_AAAA-MM-DD.json` → subirlo en Ingesta de datos → Conciliación comercial. Sustituye la foto de pedidos.
 3. Ajustes y parámetros del corte: subir un paquete JSON con `ajustes` y `parametros` (mismo botón). Los datos comerciales **nunca** se guardan en el repositorio (es público).
 4. Verificación local: `npx tsx scripts/verificar-conciliacion.ts <archivo>` imprime año, meses, trimestres, puente y alertas.

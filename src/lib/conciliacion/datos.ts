@@ -38,6 +38,8 @@ export interface Conciliacion {
   fotoOdoo: string | null;
   pedidosOdoo: number;
   ajustes: Ajuste[];
+  fuenteHubspot: "foto_anual" | "hubspot_deals";
+  fotoHubspot: string | null;
 }
 
 /** null cuando todavía no se ha cargado un corte (migración 049 sin datos). */
@@ -62,12 +64,26 @@ export const cargarConciliacion = cache(async (): Promise<Conciliacion | null> =
   };
   const anio = Number(p.corte.slice(0, 4));
 
-  const [dealsRaw, mondayRaw, odooRaw, ajustesRaw, historico] = await Promise.all([
-    todas<{ hubspot_id: string; nombre: string | null; monto_sin_iva: number | null; fecha_cierre: string | null }>(
-      db, "hubspot_deals", "hubspot_id, nombre, monto_sin_iva, fecha_cierre",
-      (q) => q.eq("cerrado_ganado", true).eq("pipeline", PIPELINE_COMERCIAL)
-        .gte("fecha_cierre", `${anio - 1}-12-31T00:00:00Z`).lte("fecha_cierre", `${anio + 1}-01-01T06:00:00Z`),
-    ),
+  // HubSpot: foto anual completa (migración 050) si ya existe; si no, lo
+  // que haya en hubspot_deals (solo cubre las ventanas de KPI sincronizadas).
+  type FilaDeal = { hubspot_id: string; nombre: string | null; monto_sin_iva: number | null; fecha_cierre: string | null };
+  const filtroDeals = (q: any) => q.eq("cerrado_ganado", true).eq("pipeline", PIPELINE_COMERCIAL)
+    .gte("fecha_cierre", `${anio - 1}-12-31T00:00:00Z`).lte("fecha_cierre", `${anio + 1}-01-01T06:00:00Z`);
+  let fuenteHubspot: "foto_anual" | "hubspot_deals" = "foto_anual";
+  let fotoHubspot: string | null = null;
+  const dealsFoto = await todas<FilaDeal & { actualizado_en: string }>(
+    db, "conciliacion_hubspot", "hubspot_id, nombre, monto_sin_iva, fecha_cierre, actualizado_en", filtroDeals,
+  ).catch(() => null);
+  let dealsRaw: FilaDeal[];
+  if (dealsFoto && dealsFoto.length > 0) {
+    dealsRaw = dealsFoto;
+    fotoHubspot = dealsFoto.reduce<string | null>((max, d) => (!max || d.actualizado_en > max ? d.actualizado_en : max), null);
+  } else {
+    fuenteHubspot = "hubspot_deals";
+    dealsRaw = await todas<FilaDeal>(db, "hubspot_deals", "hubspot_id, nombre, monto_sin_iva, fecha_cierre", filtroDeals);
+  }
+
+  const [mondayRaw, odooRaw, ajustesRaw, historico] = await Promise.all([
     todas<{ hubspot_id: string | null; monto_atribuido: number | null; viaticos: number | null; fecha_cierre: string | null }>(
       db, "monday_cierres", "hubspot_id, monto_atribuido, viaticos, fecha_cierre",
     ),
@@ -105,6 +121,9 @@ export const cargarConciliacion = cache(async (): Promise<Conciliacion | null> =
   const resultado = conciliar({ deals, monday, odoo, ajustes, metasMensualesConIva: metas, parametros: p });
   const fotoOdoo = odooRaw.reduce<string | null>((max, o) => (!max || o.corte > max ? o.corte : max), null);
   if (!odoo.length) resultado.avisos.push("No hay pedidos de Odoo cargados: los viáticos y las alertas de cancelación no se pueden calcular.");
+  if (fuenteHubspot === "hubspot_deals") {
+    resultado.avisos.push("Falta la foto anual de HubSpot (Ingesta de datos → Actualizar HubSpot para la conciliación): hubspot_deals solo cubre las ventanas de KPI sincronizadas y las cifras del año salen incompletas.");
+  }
 
-  return { resultado, fotoOdoo, pedidosOdoo: odoo.length, ajustes };
+  return { resultado, fotoOdoo, pedidosOdoo: odoo.length, ajustes, fuenteHubspot, fotoHubspot };
 });
