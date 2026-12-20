@@ -30,12 +30,12 @@ export async function ComparativoVentasAnual() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <KpiCard etiqueta={`Meta anual ${meta.anio} (con IVA)`} valor={dinero(meta.objetivoIva)} />
           <KpiCard
-            etiqueta="Llevamos"
+            etiqueta="Llevamos (vs. meta acumulada)"
             valor={`${meta.avancePct.toFixed(1)}%`}
             estado={meta.avancePct >= 100 ? "cumple" : meta.avancePct >= 80 ? "arriba" : "debajo"}
             lectura={
               meta.fuente === "conciliacion" && meta.metaAFechaIva != null
-                ? `Meta acumulada al ${fechaCorta(meta.corteEtiqueta)}: ${dinero(meta.metaAFechaIva)} · contra la meta anual: ${meta.cumplimientoAnualPct?.toFixed(1)}%`
+                ? `${meta.actualizadoEtiqueta ? `Actualizado el ${fechaCorta(meta.actualizadoEtiqueta)}. ` : ""}Ventas cerradas hasta el ${fechaCorta(meta.corteEtiqueta)}. Meta acumulada a esa fecha: ${dinero(meta.metaAFechaIva)} · contra la meta anual completa: ${meta.cumplimientoAnualPct?.toFixed(1)}%`
                 : meta.metaAFechaIva != null
                 ? `Meta acumulada Ene-${MESES_CORTOS[Number(meta.corteEtiqueta.split("-")[1]) - 1]} (no la anual): ${dinero(meta.metaAFechaIva)}`
                 : "vs. meta anual (falta capturar meta mensual de algún mes)"
@@ -43,7 +43,7 @@ export async function ComparativoVentasAnual() {
           />
           <KpiCard etiqueta="Faltante para meta anual" valor={dinero(Math.max(0, meta.faltanteIva))} />
           <KpiCard
-            etiqueta={`Venta acumulada (con IVA, corte ${meta.fuente === "conciliacion" ? fechaCorta(meta.corteEtiqueta) : meta.corteEtiqueta})`}
+            etiqueta={`Venta acumulada (con IVA, hasta el ${meta.fuente === "conciliacion" ? fechaCorta(meta.corteEtiqueta) : meta.corteEtiqueta})`}
             valor={dinero(meta.acumuladoIva)}
           />
         </div>

@@ -1,7 +1,7 @@
 import { createClient } from "./supabase/server";
 import { etapaInfo, nombreEtapa, ETAPAS_PIPELINE } from "./pipeline-etapas";
 import { dinero, pct } from "./format";
-import { hoyCDMX, fechaHoyCDMX, inicioDiaCDMX } from "./fecha";
+import { hoyCDMX, fechaHoyCDMX, inicioDiaCDMX, fechaCalendarioCDMX } from "./fecha";
 import { cargarConciliacion } from "./conciliacion/datos";
 import type {
   Accion, Benchmark, ContextoMercado, Evaluacion, FilaBrecha,
@@ -1298,6 +1298,8 @@ export interface MetaAnual {
   fuente: "conciliacion" | "sincronizacion";
   /** Cumplimiento contra la meta ANUAL completa (solo con conciliación) */
   cumplimientoAnualPct: number | null;
+  /** Fecha (CDMX, AAAA-MM-DD) de la última actualización de HubSpot que alimenta la conciliación */
+  actualizadoEtiqueta?: string | null;
 }
 
 export interface FilaVentaVendedorAnual {
@@ -1461,6 +1463,7 @@ export async function comparativoVentasAnual(): Promise<ComparativoVentas> {
     notas: m!.notas,
     fuente: "conciliacion",
     cumplimientoAnualPct: rc.anual.cumplimientoPct,
+    actualizadoEtiqueta: conciliacion?.fotoHubspot ? fechaCalendarioCDMX(conciliacion.fotoHubspot) : null,
   } : m ? {
     anio: m.anio,
     objetivoIva: m.objetivo_iva,
