@@ -35,7 +35,7 @@ export async function ComparativoVentasAnual() {
             estado={meta.avancePct >= 100 ? "cumple" : meta.avancePct >= 80 ? "arriba" : "debajo"}
             lectura={
               meta.fuente === "conciliacion" && meta.metaAFechaIva != null
-                ? `${meta.actualizadoEtiqueta ? `Actualizado el ${fechaCorta(meta.actualizadoEtiqueta)}. ` : ""}Ventas cerradas hasta el ${fechaCorta(meta.corteEtiqueta)}. Meta acumulada a esa fecha: ${dinero(meta.metaAFechaIva)} · contra la meta anual completa: ${meta.cumplimientoAnualPct?.toFixed(1)}%`
+                ? `Actualizado el ${fechaCorta(meta.corteEtiqueta)} (HubSpot). Meta acumulada a esa fecha: ${dinero(meta.metaAFechaIva)} · contra la meta anual completa: ${meta.cumplimientoAnualPct?.toFixed(1)}%`
                 : meta.metaAFechaIva != null
                 ? `Meta acumulada Ene-${MESES_CORTOS[Number(meta.corteEtiqueta.split("-")[1]) - 1]} (no la anual): ${dinero(meta.metaAFechaIva)}`
                 : "vs. meta anual (falta capturar meta mensual de algún mes)"

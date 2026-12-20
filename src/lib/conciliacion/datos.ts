@@ -83,6 +83,14 @@ export const cargarConciliacion = cache(async (): Promise<Conciliacion | null> =
     dealsRaw = await todas<FilaDeal>(db, "hubspot_deals", "hubspot_id, nombre, monto_sin_iva, fecha_cierre", filtroDeals);
   }
 
+  // El corte efectivo es la fecha (CDMX) de la última foto de HubSpot del mismo año:
+  // así el tablero muestra una sola fecha y no puede decir "hasta el 20" con datos
+  // actualizados el 19. Sin foto, o si es de otro año, se usa el corte de la tabla de parámetros.
+  if (fotoHubspot) {
+    const corteFoto = fechaCalendarioCDMX(fotoHubspot);
+    if (corteFoto.slice(0, 4) === p.corte.slice(0, 4)) p.corte = corteFoto;
+  }
+
   const [mondayRaw, odooRaw, ajustesRaw, historico] = await Promise.all([
     todas<{ hubspot_id: string | null; monto_atribuido: number | null; viaticos: number | null; fecha_cierre: string | null }>(
       db, "monday_cierres", "hubspot_id, monto_atribuido, viaticos, fecha_cierre",
