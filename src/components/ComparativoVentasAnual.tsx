@@ -30,12 +30,12 @@ export async function ComparativoVentasAnual() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <KpiCard etiqueta={`Meta anual ${meta.anio} (con IVA)`} valor={dinero(meta.objetivoIva)} />
           <KpiCard
-            etiqueta="Llevamos (vs. meta acumulada)"
+            etiqueta="Llevamos (vs. meta a la fecha)"
             valor={`${meta.avancePct.toFixed(1)}%`}
             estado={meta.avancePct >= 100 ? "cumple" : meta.avancePct >= 80 ? "arriba" : "debajo"}
             lectura={
               meta.fuente === "conciliacion" && meta.metaAFechaIva != null
-                ? `Actualizado el ${fechaCorta(meta.corteEtiqueta)} (HubSpot). Meta acumulada a esa fecha: ${dinero(meta.metaAFechaIva)} · contra la meta anual completa: ${meta.cumplimientoAnualPct?.toFixed(1)}%`
+                ? `Vendido: ${dinero(meta.acumuladoIva)} de los ${dinero(meta.metaAFechaIva)} que tocaba llevar al ${fechaCorta(meta.corteEtiqueta)} (la meta de los meses transcurridos, no la anual). Contra la meta del año completo: ${meta.cumplimientoAnualPct?.toFixed(1)}%. Actualizado el ${fechaCorta(meta.corteEtiqueta)}.`
                 : meta.metaAFechaIva != null
                 ? `Meta acumulada Ene-${MESES_CORTOS[Number(meta.corteEtiqueta.split("-")[1]) - 1]} (no la anual): ${dinero(meta.metaAFechaIva)}`
                 : "vs. meta anual (falta capturar meta mensual de algún mes)"
